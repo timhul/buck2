@@ -1,0 +1,64 @@
+load(
+    "@prelude//toolchains/conan2:defs.bzl",
+    "conan_generate",
+    "conan_graph",
+    "conan_lock",
+    "conan_update",
+    "lock_generate",
+)
+load("//:test_utils.bzl", "assert_output")
+
+oncall("build_infra")
+
+# Step 1: Generate a lockfile from conanfile.txt
+conan_lock(
+    name = "lock",
+    conanfile = "conanfile.txt",
+    visibility = ["//cpp/conan/import:"],
+)
+
+# Step 2: Compute the dependency graph (Conan 2 lockfiles don't include deps)
+conan_graph(
+    name = "graph",
+    conanfile = "conanfile.txt",
+    lockfile = ":lock",
+)
+
+# Step 3: Generate Buck2 targets from lockfile + graph
+lock_generate(
+    name = "lock-generate",
+    lockfile = ":lock",
+    graph_info = ":graph",
+)
+
+# Step 4: Generate import targets using the Buckler deployer
+conan_generate(
+    name = "conan-generate",
+    conanfile = "conanfile.txt",
+    lockfile = ":lock",
+)
+
+# Step 5: Runnable target that updates lockfile and import targets
+conan_update(
+    name = "update",
+    conan_generate = ":conan-generate",
+    conanfile = "conanfile.txt",
+    lock_generate = ":lock-generate",
+    lockfile = ":lock",
+    lockfile_name = "conan.lock",
+    targets_name = "import/BUCK",
+)
+
+# The actual binary using the Conan-provided zlib
+cxx_binary(
+    name = "main",
+    srcs = ["main.cpp"],
+    link_style = "static",
+    deps = ["//cpp/conan/import:zlib"],
+)
+
+assert_output(
+    name = "check_main",
+    command = "$(exe_target :main)",
+    output = "395248644",
+)

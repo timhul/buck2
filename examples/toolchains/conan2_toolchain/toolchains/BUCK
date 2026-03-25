@@ -1,0 +1,87 @@
+load("@prelude//toolchains:demo.bzl", "system_demo_toolchains")
+load(
+    "@prelude//toolchains/conan2:defs.bzl",
+    "conan_init",
+    "conan_profile",
+    "system_conan_toolchain",
+)
+
+oncall("build_infra")
+
+system_conan_toolchain(
+    name = "conan",
+    conan_path = "conan",
+    visibility = ["PUBLIC"],
+)
+
+# --- Per-platform Conan profiles ---
+# Conan 2 notes:
+# - compiler_libcxx: use "libstdc++11" (Conan 2 default) instead of "libstdc++"
+# - compiler_cppstd: optional, but recommended for Conan 2
+# - Profile uses [buildenv] instead of [env] (handled by the rule)
+
+conan_profile(
+    name = "conan-profile-linux",
+    arch = "x86_64",
+    build_type = "Release",
+    compiler = "gcc",
+    compiler_libcxx = "libstdc++11",
+    compiler_version = "13",
+    compiler_cppstd = "17",
+    os = "Linux",
+)
+
+conan_profile(
+    name = "conan-profile-macos-x86_64",
+    arch = "x86_64",
+    build_type = "Release",
+    compiler = "apple-clang",
+    compiler_libcxx = "libc++",
+    compiler_version = "15",
+    compiler_cppstd = "17",
+    os = "Macos",
+)
+
+conan_profile(
+    name = "conan-profile-macos-arm64",
+    arch = "armv8",
+    build_type = "Release",
+    compiler = "apple-clang",
+    compiler_libcxx = "libc++",
+    compiler_version = "15",
+    compiler_cppstd = "17",
+    os = "Macos",
+)
+
+conan_profile(
+    name = "conan-profile-windows",
+    arch = "x86_64",
+    build_type = "Release",
+    compiler = "gcc",
+    compiler_libcxx = "libstdc++11",
+    compiler_version = "13",
+    compiler_cppstd = "17",
+    os = "Windows",
+)
+
+alias(
+    name = "conan-profile",
+    actual = select({
+        "prelude//os:linux": ":conan-profile-linux",
+        "prelude//os:macos": select({
+            "prelude//cpu:arm64": ":conan-profile-macos-arm64",
+            "prelude//cpu:x86_64": ":conan-profile-macos-x86_64",
+        }),
+        "prelude//os:windows": ":conan-profile-windows",
+    }),
+)
+
+conan_init(
+    name = "conan-init",
+    profile = ":conan-profile",
+    visibility = ["PUBLIC"],
+)
+
+# All the default toolchains, suitable for a quick demo or early prototyping.
+# Most real projects should copy/paste the implementation to configure them.
+system_demo_toolchains()
